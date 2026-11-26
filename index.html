@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ИИ-чат">
+<meta name="theme-color" content="#3a3f8f">
+<title>ИИ-чат</title>
+<style>
+:root{
+  --bg:#eceff3; --surface:#ffffff; --ink:#1a1f2b; --muted:#6b7385;
+  --user:#3a3f8f; --user-ink:#ffffff; --line:#d8dde5; --danger:#c0392b;
+  --code:#161b26; --code-ink:#e6e9f0;
+  box-sizing:border-box;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0e1217; --surface:#1a212b; --ink:#e8ebf1; --muted:#8e97a8;
+    --user:#5560d6; --line:#2a3340; --danger:#ff7b6b; --code:#0a0d12;}
+}
+*,*::before,*::after{box-sizing:inherit}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  display:flex;flex-direction:column;overflow:hidden;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+header{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--surface)}
+header h1{font-size:17px;margin:0;font-weight:650}
+header .sub{font-size:12px;color:var(--muted)}
+.hbtns{display:flex;gap:6px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.ghost{padding:8px 12px;border-radius:10px;border:1px solid var(--line);font-size:14px}
+.ghost:active{background:var(--bg)}
+#chat{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch}
+.msg{max-width:86%;padding:10px 13px;border-radius:16px;word-wrap:break-word;overflow-wrap:anywhere}
+.msg.user{align-self:flex-end;background:var(--user);color:var(--user-ink);border-bottom-right-radius:5px;white-space:pre-wrap}
+.msg.ai{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-bottom-left-radius:5px}
+.msg.err{align-self:center;color:var(--danger);font-size:14px;text-align:center;max-width:94%}
+.msg pre{background:var(--code);color:var(--code-ink);padding:10px;border-radius:10px;overflow-x:auto;margin:8px 0;font-size:13px;line-height:1.4}
+.msg code{font-family:ui-monospace,Menlo,monospace;font-size:.9em}
+.msg:not(pre) code{background:var(--bg);padding:1px 5px;border-radius:5px}
+.msg pre code{background:none;padding:0}
+.empty{margin:auto;text-align:center;color:var(--muted);max-width:280px}
+.empty button{margin-top:12px;background:var(--user);color:var(--user-ink);padding:10px 18px;border-radius:12px;font-weight:600}
+form{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:var(--surface);align-items:flex-end}
+textarea{flex:1;resize:none;max-height:140px;min-height:42px;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);
+  border:1px solid var(--line);border-radius:14px;padding:9px 12px;outline:none}
+textarea:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--user);outline-offset:1px}
+#send{background:var(--user);color:var(--user-ink);width:44px;height:42px;border-radius:14px;font-size:20px;font-weight:700;flex:none}
+#send.stop{background:var(--danger)}
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;z-index:5}
+#sheet.open{display:flex}
+.panel{background:var(--surface);width:100%;max-height:88%;overflow-y:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px))}
+.panel h2{margin:0 0 12px;font-size:18px}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 4px}
+input,select{width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}
+.row{display:flex;gap:8px;margin-top:16px}
+.row button{flex:1;padding:11px;border-radius:12px;border:1px solid var(--line);font-weight:600}
+.row .primary{background:var(--user);color:var(--user-ink);border-color:var(--user)}
+.hint{font-size:12px;color:var(--muted);margin-top:8px}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>ИИ-чат</h1><div class="sub" id="modelLabel"></div></div>
+  <div class="hbtns">
+    <button class="ghost" id="clearBtn">Очистить</button>
+    <button class="ghost" id="setBtn">Настройки</button>
+  </div>
+</header>
+<div id="chat"></div>
+<form id="form">
+  <textarea id="input" rows="1" placeholder="Сообщение"></textarea>
+  <button type="submit" id="send" aria-label="Отправить">↑</button>
+</form>
+
+<div id="sheet">
+  <div class="panel">
+    <h2>Настройки</h2>
+    <label for="preset">Сервис</label>
+    <select id="preset">
+      <option value="deepseek">DeepSeek</option>
+      <option value="gemini">Google Gemini</option>
+      <option value="custom">Другой (совместимый с OpenAI)</option>
+    </select>
+    <label for="base">Адрес API</label>
+    <input id="base" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <label for="model">Модель</label>
+    <input id="model" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <label for="key">API-ключ</label>
+    <input id="key" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="sk-…">
+    <label for="sys">Системная инструкция (необязательно)</label>
+    <input id="sys" placeholder="Например: отвечай кратко">
+    <div class="hint">Ключ хранится только в браузере этого телефона.</div>
+    <div class="row">
+      <button id="cancelSet">Отмена</button>
+      <button id="saveSet" class="primary">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var PRESETS={
+    deepseek:{base:"https://api.deepseek.com",model:"deepseek-chat"},
+    gemini:{base:"https://generativelanguage.googleapis.com/v1beta/openai",model:"gemini-2.5-flash"}
+  };
+  var $=function(id){return document.getElementById(id)};
+  var chat=$("chat"),input=$("input"),send=$("send"),sheet=$("sheet");
+  var cfg={preset:"deepseek",base:PRESETS.deepseek.base,model:PRESETS.deepseek.model,key:"",sys:""};
+  var msgs=[];
+  var ctrl=null;
+
+  function load(){
+    try{var c=localStorage.getItem("cfg");if(c)cfg=Object.assign(cfg,JSON.parse(c));}catch(e){}
+    try{var m=localStorage.getItem("msgs");if(m)msgs=JSON.parse(m)||[];}catch(e){}
+  }
+  function saveCfg(){try{localStorage.setItem("cfg",JSON.stringify(cfg));}catch(e){}}
+  function saveMsgs(){try{localStorage.setItem("msgs",JSON.stringify(msgs.slice(-60)));}catch(e){}}
+
+  function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+  function md(s){
+    return s.split("```").map(function(p,i){
+      if(i%2===1){var nl=p.indexOf("\n");var code=nl>=0?p.slice(nl+1):p;
+        return "<pre><code>"+esc(code.replace(/\n$/,""))+"</code></pre>";}
+      return esc(p).replace(/`([^`\n]+)`/g,"<code>$1</code>")
+        .replace(/\*\*([^*\n]+)\*\*/g,"<strong>$1</strong>").replace(/\n/g,"<br>");
+    }).join("");
+  }
+
+  function bubble(role,text){
+    var d=document.createElement("div");
+    d.className="msg "+role;
+    if(role==="ai")d.innerHTML=md(text);else d.textContent=text;
+    chat.appendChild(d);
+    return d;
+  }
+  function scrollDown(){chat.scrollTop=chat.scrollHeight;}
+
+  function render(){
+    chat.innerHTML="";
+    $("modelLabel").textContent=cfg.model;
+    if(!msgs.length){
+      var e=document.createElement("div");e.className="empty";
+      e.innerHTML=cfg.key?"<p>Напиши первое сообщение.</p>":"<p>Чтобы начать, добавь API-ключ в настройках.</p><button id=\"emptySet\">Открыть настройки</button>";
+      chat.appendChild(e);
+      var b=$("emptySet");if(b)b.onclick=openSheet;
+      return;
+    }
+    msgs.forEach(function(m){bubble(m.role==="user"?"user":"ai",m.content);});
+    scrollDown();
+  }
+
+  function openSheet(){
+    $("preset").value=cfg.preset;$("base").value=cfg.base;$("model").value=cfg.model;
+    $("key").value=cfg.key;$("sys").value=cfg.sys;
+    sheet.classList.add("open");
+  }
+  function closeSheet(){sheet.classList.remove("open");}
+
+  $("setBtn").onclick=openSheet;
+  $("cancelSet").onclick=closeSheet;
+  sheet.addEventListener("click",function(e){if(e.target===sheet)closeSheet();});
+  $("preset").onchange=function(){
+    var p=PRESETS[this.value];
+    if(p){$("base").value=p.base;$("model").value=p.model;}
+  };
+  $("saveSet").onclick=function(){
+    cfg.preset=$("preset").value;
+    cfg.base=$("base").value.trim().replace(/\/+$/,"");
+    cfg.model=$("model").value.trim();
+    cfg.key=$("key").value.trim();
+    cfg.sys=$("sys").value.trim();
+    saveCfg();closeSheet();render();
+  };
+  $("clearBtn").onclick=function(){
+    if(ctrl)ctrl.abort();
+    msgs=[];saveMsgs();render();
+  };
+
+  input.addEventListener("input",function(){
+    input.style.height="auto";
+    input.style.height=Math.min(input.scrollHeight,140)+"px";
+  });
+
+  function setBusy(b){
+    send.classList.toggle("stop",b);
+    send.textContent=b?"■":"↑";
+    send.setAttribute("aria-label",b?"Остановить":"Отправить");
+  }
+
+  $("form").addEventListener("submit",function(e){
+    e.preventDefault();
+    if(ctrl){ctrl.abort();return;}
+    var text=input.value.trim();
+    if(!text)return;
+    if(!cfg.key){openSheet();return;}
+    input.value="";input.style.height="auto";
+    msgs.push({role:"user",content:text});
+    if(msgs.length===1)chat.innerHTML="";
+    bubble("user",text);
+    ask();
+  });
+  input.addEventListener("keydown",function(e){
+    if(e.key==="Enter"&&!e.shiftKey&&window.matchMedia("(hover:hover)").matches){
+      e.preventDefault();$("form").requestSubmit();
+    }
+  });
+
+  function ask(){
+    var el=bubble("ai","…");scrollDown();
+    var acc="";
+    ctrl=new AbortController();setBusy(true);
+    var payload=msgs.slice(-30);
+    if(cfg.sys)payload=[{role:"system",content:cfg.sys}].concat(payload);
+    fetch(cfg.base+"/chat/completions",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","Authorization":"Bearer "+cfg.key},
+      body:JSON.stringify({model:cfg.model,messages:payload,stream:true}),
+      signal:ctrl.signal
+    }).then(function(r){
+      if(!r.ok)return r.text().then(function(t){
+        var msg="Ошибка "+r.status;
+        try{var j=JSON.parse(t);msg+=": "+((j.error&&j.error.message)||t.slice(0,160));}catch(e){msg+=": "+t.slice(0,160);}
+        throw new Error(msg);
+      });
+      var reader=r.body.getReader(),dec=new TextDecoder(),buf="";
+      function pump(){
+        return reader.read().then(function(x){
+          if(x.done)return;
+          buf+=dec.decode(x.value,{stream:true});
+          var lines=buf.split("\n");buf=lines.pop();
+          lines.forEach(function(l){
+            l=l.trim();
+            if(l.indexOf("data:")!==0)return;
+            var d=l.slice(5).trim();
+            if(d==="[DONE]")return;
+            try{
+              var j=JSON.parse(d);
+              var c=j.choices&&j.choices[0]&&j.choices[0].delta&&j.choices[0].delta.content;
+              if(c){acc+=c;el.innerHTML=md(acc);scrollDown();}
+            }catch(e){}
+          });
+          return pump();
+        });
+      }
+      return pump();
+    }).then(function(){
+      if(acc){msgs.push({role:"assistant",content:acc});saveMsgs();}
+      else{el.remove();}
+    }).catch(function(err){
+      if(acc){msgs.push({role:"assistant",content:acc});saveMsgs();}
+      else el.remove();
+      if(err.name==="AbortError")return;
+      var hint=(err instanceof TypeError)?"Не удалось подключиться. Проверь интернет и адрес API. Если всё верно, сервис блокирует запросы из браузера (CORS), и нужен прокси.":err.message;
+      bubble("err",hint);scrollDown();
+    }).then(function(){ctrl=null;setBusy(false);});
+  }
+
+  // Иконка для домашнего экрана iOS
+  try{
+    var cv=document.createElement("canvas");cv.width=cv.height=180;
+    var g=cv.getContext("2d");
+    g.fillStyle="#3a3f8f";g.fillRect(0,0,180,180);
+    g.fillStyle="#ffffff";
+    g.beginPath();g.roundRect(34,42,112,76,24);g.fill();
+    g.beginPath();g.moveTo(58,112);g.lineTo(52,142);g.lineTo(88,116);g.closePath();g.fill();
+    g.fillStyle="#3a3f8f";
+    [64,90,116].forEach(function(x){g.beginPath();g.arc(x,80,8,0,Math.PI*2);g.fill();});
+    var l=document.createElement("link");l.rel="apple-touch-icon";l.href=cv.toDataURL("image/png");
+    document.head.appendChild(l);
+  }catch(e){}
+
+  load();render();
+})();
+</script>
+</body>
+</html>
